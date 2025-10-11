@@ -288,15 +288,15 @@ def prever_gols(home: str, away: str, df: pd.DataFrame, num_jogos: int = 6,
 
     if scenario == "Casa/Fora":
         # Últimos N jogos em casa do mandante
-        df_home = df[df["Home"] == home].tail(num_jogos)
+        df_home = df[df["Home"] == home].head(num_jogos)
         # Últimos N jogos fora do visitante
-        df_away = df[df["Away"] == away].tail(num_jogos)
+        df_away = df[df["Away"] == away].head(num_jogos)
     else:  # Geral
         # Últimos N jogos do time, independentemente do mando
         df_home = df[(df["Home"] == home) | (
-            df["Away"] == home)].tail(num_jogos)
+            df["Away"] == home)].head(num_jogos)
         df_away = df[(df["Home"] == away) | (
-            df["Away"] == away)].tail(num_jogos)
+            df["Away"] == away)].head(num_jogos)
 
     # Junta os jogos filtrados
     df_filtrado = pd.concat([df_home, df_away])
@@ -476,13 +476,13 @@ def analisar_cenario_partida(
 def _stats_ht(df, time, min_jogos, liga_ht_home, liga_ht_away, scenario, num_jogos):
     if scenario == "Casa/Fora":
         # Apenas jogos em casa para o mandante
-        jogos_casa = df[df["Home"] == time].tail(num_jogos)
+        jogos_casa = df[df["Home"] == time].head(num_jogos)
         # Apenas jogos fora para o visitante
-        jogos_fora = df[df["Away"] == time].tail(num_jogos)
+        jogos_fora = df[df["Away"] == time].head(num_jogos)
     else:
         # Todos os jogos, independente de casa/fora
         jogos_casa = df[(df["Home"] == time) | (
-            df["Away"] == time)].tail(num_jogos)
+            df["Away"] == time)].head(num_jogos)
         jogos_fora = jogos_casa  # usa o mesmo conjunto
 
     n_c, n_f = len(jogos_casa), len(jogos_fora)
@@ -519,13 +519,13 @@ def prever_gol_ht(
 
     # Filtra conforme cenário e últimos N
     if scenario == "Casa/Fora":
-        df_home = df[df["Home"] == home].tail(num_jogos)
-        df_away = df[df["Away"] == away].tail(num_jogos)
+        df_home = df[df["Home"] == home].head(num_jogos)
+        df_away = df[df["Away"] == away].head(num_jogos)
     else:
         df_home = df[(df["Home"] == home) | (
-            df["Away"] == home)].tail(num_jogos)
+            df["Away"] == home)].head(num_jogos)
         df_away = df[(df["Home"] == away) | (
-            df["Away"] == away)].tail(num_jogos)
+            df["Away"] == away)].head(num_jogos)
 
     # Médias da liga no HT
     liga_ht_home = df["H_Gols_HT"].mean()
@@ -602,15 +602,15 @@ def prever_escanteios_nb(
     """
 
     if scenario == "Casa/Fora":
-        h = df[df["Home"] == home].tail(num_jogos)
-        a = df[df["Away"] == away].tail(num_jogos)
+        h = df[df["Home"] == home].head(num_jogos)
+        a = df[df["Away"] == away].head(num_jogos)
         mu_h = h["H_Escanteios"].mean()
         var_h = h["H_Escanteios"].var(ddof=1)
         mu_a = a["A_Escanteios"].mean()
         var_a = a["A_Escanteios"].var(ddof=1)
     else:
-        h_all = df[(df["Home"] == home) | (df["Away"] == home)].tail(num_jogos)
-        a_all = df[(df["Home"] == away) | (df["Away"] == away)].tail(num_jogos)
+        h_all = df[(df["Home"] == home) | (df["Away"] == home)].head(num_jogos)
+        a_all = df[(df["Home"] == away) | (df["Away"] == away)].head(num_jogos)
         # médias do time considerando o lado em cada jogo
         vals_h = np.where(h_all["Home"] == home,
                           h_all["H_Escanteios"], h_all["A_Escanteios"])
