@@ -140,13 +140,14 @@ if not df_proximos.empty:
                 total_jogos = len(df_proximos)
                 barra_progresso = st.progress(0, text="Analisando jogos...")
 
-                for index, jogo in df_proximos.iterrows():
+                for i, (index, jogo) in enumerate(df_proximos.iterrows()):
                     home_team, away_team = jogo['home'], jogo['away']
+                    liga_jogo = jogo['liga']
 
                     # --- LÓGICA DE CÁLCULO OTIMIZADA ---
                     # 1. Calcula os resultados base para golos FT (Poisson)
                     resultados_gols = dt.prever_gols(
-                        home_team, away_team, df_jogos, num_jogos=num_jogos_filtro, scenario=cenario_filtro)
+                        home_team, away_team, liga=liga_jogo, df=df_jogos, num_jogos=num_jogos_filtro, scenario=cenario_filtro)
 
                     if "erro" not in resultados_gols:
                         # 2. Calcula todas as probabilidades necessárias a partir dos resultados base
@@ -185,7 +186,7 @@ if not df_proximos.empty:
                                 "Prob. (%)": round(prob_atual, 2), "Odd Justa": odd_justa
                             })
                     barra_progresso.progress(
-                        (index + 1) / total_jogos, text=f"Analisando: {home_team} x {away_team}")
+                        (i + 1) / total_jogos, text=f"Analisando: {home_team} x {away_team}")
 
                 # 1. Cria o DataFrame a partir da lista
                 df_resultados = pd.DataFrame(jogos_filtrados)
@@ -242,6 +243,8 @@ if not df_proximos.empty:
     if jogo_para_analisar_encontrado:
         st.header(f"Análise Detalhada do Confronto:")
 
+        selected_league = selected_game_data['liga'].iloc[0]
+
         selected_scenario = st.sidebar.selectbox(
             "Cenário de Análise:", ["Geral", "Casa/Fora"], index=1,
             key="cenario_individual",
@@ -283,7 +286,9 @@ if not df_proximos.empty:
         # ANÁLISE PRINCIPAL DO CENÁRIO
         # ----------------------------
         analise = dt.analisar_cenario_partida(
-            home_team, away_team, df_jogos,
+            home_team, away_team, 
+            liga=selected_league,
+            df=df_jogos,
             num_jogos=num_jogos_selecionado,
             scenario=selected_scenario,
             linha_gols=2.5
@@ -313,7 +318,9 @@ if not df_proximos.empty:
         # ----------------------------
 
         # Calcula previsões
-        resultados = dt.prever_gols(home_team, away_team, df_jogos,
+        resultados = dt.prever_gols(home_team, away_team,
+                                    liga=selected_league,
+                                    df=df_jogos,
                                     num_jogos=num_jogos_selecionado,
                                     min_jogos=3,
                                     scenario=selected_scenario)

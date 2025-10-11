@@ -241,76 +241,65 @@ def analisar_consistencia_gols_ht(df: pd.DataFrame) -> float:
     return desvio_padrao_ht
 
 
-def calcular_forca_times(df: pd.DataFrame, min_jogos: int = 3):
+def calcular_forca_times(df_equipa: pd.DataFrame, media_gols_casa_liga: float, media_gols_fora_liga: float, min_jogos: int = 3):
     """
-    Calcula força de ataque e defesa de cada time em relação à média da liga.
-    Se o time tiver menos que 'min_jogos', suas estatísticas são puxadas para a média.
+    Calcula a força de ataque e defesa da equipa (usando df_equipa com jogos recentes)
+    EM RELAÇÃO às médias estáveis da liga, que são fornecidas como parâmetro.
     """
-    media_gols_casa = df["H_Gols_FT"].mean()
-    media_gols_fora = df["A_Gols_FT"].mean()
-
     ataque = {}
     defesa = {}
-
-    times = pd.concat([df["Home"], df["Away"]]).unique()
+    times = pd.concat([df_equipa["Home"], df_equipa["Away"]]).unique()
 
     for time in times:
-        jogos_casa = df[df["Home"] == time]
-        jogos_fora = df[df["Away"] == time]
+        jogos_casa = df_equipa[df_equipa["Home"] == time]
+        jogos_fora = df_equipa[df_equipa["Away"] == time]
+        n_casa, n_fora = len(jogos_casa), len(jogos_fora)
 
-        n_casa = len(jogos_casa)
-        n_fora = len(jogos_fora)
-
-        # Ajuste: se poucos jogos, puxa para a média
-        ataque_casa = (jogos_casa["H_Gols_FT"].mean(
-        ) / media_gols_casa) if n_casa >= min_jogos else 1
-        defesa_casa = (jogos_casa["A_Gols_FT"].mean(
-        ) / media_gols_fora) if n_casa >= min_jogos else 1
-
-        ataque_fora = (jogos_fora["A_Gols_FT"].mean(
-        ) / media_gols_fora) if n_fora >= min_jogos else 1
-        defesa_fora = (jogos_fora["H_Gols_FT"].mean(
-        ) / media_gols_casa) if n_fora >= min_jogos else 1
+        ataque_casa = (jogos_casa["H_Gols_FT"].mean() / media_gols_casa_liga) if n_casa >= min_jogos and media_gols_casa_liga > 0 else 1
+        defesa_casa = (jogos_casa["A_Gols_FT"].mean() / media_gols_fora_liga) if n_casa >= min_jogos and media_gols_fora_liga > 0 else 1
+        ataque_fora = (jogos_fora["A_Gols_FT"].mean() / media_gols_fora_liga) if n_fora >= min_jogos and media_gols_fora_liga > 0 else 1
+        defesa_fora = (jogos_fora["H_Gols_FT"].mean() / media_gols_casa_liga) if n_fora >= min_jogos and media_gols_casa_liga > 0 else 1
 
         ataque[time] = {"casa": ataque_casa, "fora": ataque_fora}
         defesa[time] = {"casa": defesa_casa, "fora": defesa_fora}
 
-    return ataque, defesa, media_gols_casa, media_gols_fora
+    return ataque, defesa
 
 
 @st.cache_data
-def prever_gols(home: str, away: str, df: pd.DataFrame, num_jogos: int = 6,
+def prever_gols(home: str, away: str, liga: str, df: pd.DataFrame, num_jogos: int = 6,
                 min_jogos: int = 3, max_gols: int = 5, scenario: str = "Casa/Fora"):
     """
-    Previsão de gols com Poisson ajustada.
-    scenario: "Geral" ou "Casa/Fora"
+    Previsão de gols com Poisson ajustada e médias de liga estáveis e específicas.
     """
-
     if scenario == "Casa/Fora":
-        # Últimos N jogos em casa do mandante
         df_home = df[df["Home"] == home].head(num_jogos)
-        # Últimos N jogos fora do visitante
         df_away = df[df["Away"] == away].head(num_jogos)
-    else:  # Geral
-        # Últimos N jogos do time, independentemente do mando
-        df_home = df[(df["Home"] == home) | (
-            df["Away"] == home)].head(num_jogos)
-        df_away = df[(df["Home"] == away) | (
-            df["Away"] == away)].head(num_jogos)
+    else:
+        df_home = df[(df["Home"] == home) | (df["Away"] == home)].head(num_jogos)
+        df_away = df[(df["Home"] == away) | (df["Away"] == away)].head(num_jogos)
+    df_filtrado_forma = pd.concat([df_home, df_away])
 
-    # Junta os jogos filtrados
-    df_filtrado = pd.concat([df_home, df_away])
+    df_liga = df[df['Liga'] == liga]
+    if df_liga.empty: # Fallback se a liga não for encontrada
+        df_liga = df
+    media_gols_casa_liga = df_liga["H_Gols_FT"].mean()
+    media_gols_fora_liga = df_liga["A_Gols_FT"].mean()
 
-    # Forças ajustadas
-    ataque, defesa, media_gols_casa, media_gols_fora = calcular_forca_times(
-        df_filtrado, min_jogos=min_jogos)
+    ataque, defesa = calcular_forca_times(
+        df_filtrado_forma, media_gols_casa_liga, media_gols_fora_liga, min_jogos=min_jogos
+    )
+    
+    if home not in ataque or away not in ataque:
+        return {"erro": "Dados insuficientes para uma das equipas."}
 
-    lambda_home = ataque[home]["casa"] * defesa[away]["fora"] * media_gols_casa
-    lambda_away = ataque[away]["fora"] * defesa[home]["casa"] * media_gols_fora
+    lambda_home = ataque[home]["casa"] * defesa[away]["fora"] * media_gols_casa_liga
+    lambda_away = ataque[away]["fora"] * defesa[home]["casa"] * media_gols_fora_liga
+    
     
     # λ esperados
-    lambda_home = ataque[home]["casa"] * defesa[away]["fora"] * media_gols_casa
-    lambda_away = ataque[away]["fora"] * defesa[home]["casa"] * media_gols_fora
+    lambda_home = ataque[home]["casa"] * defesa[away]["fora"] * media_gols_casa_liga
+    lambda_away = ataque[away]["fora"] * defesa[home]["casa"] * media_gols_fora_liga
 
     # Distribuições
     probs_home = [poisson.pmf(i, lambda_home) for i in range(max_gols+1)]
@@ -401,6 +390,7 @@ def calcular_btts(resultados: dict):
 def analisar_cenario_partida(
     home: str,
     away: str,
+    liga: str,
     df: pd.DataFrame,
     num_jogos: int = 6,
     min_jogos: int = 3,
@@ -427,11 +417,8 @@ def analisar_cenario_partida(
    
     # --- Calcula a matriz de gols esperados
     resultados = prever_gols(
-        home, away, df,
-        num_jogos=num_jogos,
-        min_jogos=min_jogos,
-        max_gols=max_gols,
-        scenario=scenario
+        home=home, away=away, liga=liga, df=df, num_jogos=num_jogos,
+        min_jogos=min_jogos, max_gols=max_gols, scenario=scenario
     )
 
     matriz = resultados["matriz"]
